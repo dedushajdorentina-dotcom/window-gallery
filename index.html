@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Window Gallery</title>
+<!-- model-viewer = 3D + AR.  qrcodejs = QR codes. -->
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<style>
+  :root { --bar:#25323b; --ink:#1f2a33; --soft:#5c6873; --blue:#14689c; --card:#e3e9ee; --stage:radial-gradient(ellipse at 50% 72%, #6b7580 0%, #2b3239 38%, #12161b 75%); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#fff; color:var(--ink); font:17px/1.55 system-ui, sans-serif; }
+  h1, h2, h3, p { margin:0; line-height:1.25; }
+  button, .btn { font:inherit; cursor:pointer; border:1.5px solid var(--blue); background:var(--blue); color:#fff; border-radius:6px; padding:8px 14px; text-decoration:none; display:inline-block; }
+  .ghost { background:#fff; color:var(--blue); }
+  button:focus-visible, a:focus-visible, select:focus-visible { outline:3px solid #e0a100; outline-offset:2px; }
+  [hidden] { display:none !important; }
+  a { color:var(--blue); }
+  #vTitle:focus { outline:none; }
+
+  .bar { background:var(--bar); color:#fff; display:flex; flex-wrap:wrap; gap:8px 24px; align-items:center; justify-content:space-between; padding:14px 24px; }
+  .bar a { color:#fff; text-decoration:none; }
+  .brand { font-size:1.25rem; font-weight:600; }
+  .bar nav { display:flex; gap:22px; }
+
+  .hero { position:relative; height:280px; overflow:hidden; background:#12161b; display:flex; }
+  .hero img { flex:1 1 0; min-width:0; height:100%; object-fit:cover; transform:skewX(-9deg) scale(1.2); border-right:3px solid #fff; }
+  .hero div { position:absolute; inset:0; display:flex; align-items:flex-end; justify-content:center; padding:22px; background:linear-gradient(transparent 45%, #000c); }
+  .hero h1 { color:#fff; font-size:2.4rem; text-align:center; }
+  .welcome { text-align:center; padding:28px 20px 6px; color:var(--soft); }
+  .welcome h2 { color:var(--ink); font-size:1.7rem; margin-bottom:8px; }
+
+  .wrap { max-width:1180px; margin:0 auto; padding:20px; }
+  .tabs { display:flex; flex-wrap:wrap; justify-content:center; border-bottom:1px solid #d5dce2; margin-bottom:24px; }
+  .tabs button { background:#e9eef2; color:var(--ink); border:1px solid #d5dce2; border-bottom:0; border-radius:0; margin-right:-1px; padding:10px 20px; font-weight:600; }
+  .tabs button[aria-pressed="true"] { background:#fff; color:var(--blue); box-shadow:inset 0 3px var(--blue); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px,1fr)); gap:22px; }
+  .piece { padding:0; border:0; border-radius:0; background:var(--card); color:inherit; display:flex; flex-direction:column; box-shadow:0 1px 4px #0002; }
+  .piece:hover { box-shadow:0 8px 20px #0004; }
+  .piece i { display:block; width:100%; aspect-ratio:1; background:var(--stage); }
+  .piece img { width:100%; height:100%; object-fit:cover; display:block; }
+  .piece.flatwork img { object-fit:contain; padding:14px; }
+  .piece b { display:block; padding:16px 12px 2px; font-size:1.1rem; }
+  .piece span { display:block; padding:0 12px 16px; color:var(--soft); font-size:.9rem; }
+
+  .top { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; margin:6px 0 16px; }
+  .top h2 { font-size:2rem; }
+  .view { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:28px; align-items:start; }
+  @media (max-width:800px) { .view { grid-template-columns:1fr; } .hero { height:200px; } .hero h1 { font-size:1.8rem; } }
+  #stage { position:relative; background:var(--stage); height:min(68vh, 620px); min-height:380px; }
+  model-viewer, #flat { width:100%; height:100%; object-fit:contain; --progress-bar-color:#3aa0e0; }
+  .tools { position:absolute; top:12px; left:12px; display:grid; gap:8px; }
+  .tools button { width:42px; height:42px; padding:9px; border-radius:50%; border:0; background:#0009; }
+  .tools button[aria-pressed="true"] { background:var(--blue); }
+  .tools svg { width:100%; height:100%; fill:none; stroke:#fff; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; display:block; }
+  #arBtn { position:absolute; bottom:14px; left:50%; transform:translateX(-50%); white-space:nowrap; border-radius:999px; }
+  #hearBtn { position:absolute; bottom:90px; left:50%; transform:translateX(-50%); white-space:nowrap; border-radius:999px; pointer-events:auto; }
+  .pin { width:18px; height:18px; padding:0; border-radius:50%; border:3px solid #fff; background:var(--blue); box-shadow:0 0 6px #000a; }
+  .pin span { position:absolute; left:50%; bottom:22px; transform:translateX(-50%); white-space:nowrap; background:#0a0e12d9; color:#fff; font-size:13px; padding:2px 8px; border-bottom:2px solid #3aa0e0; }
+  .pin:not([data-visible]) { opacity:.2; }
+  .nonotes .pin { display:none; }
+  .under { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top:12px; color:var(--soft); font-size:.95rem; }
+  select { font:inherit; padding:7px; border:1.5px solid #aab; border-radius:6px; }
+
+  .details { border-left:1px solid #d5dce2; padding-left:24px; }
+  @media (max-width:800px) { .details { border-left:0; padding-left:0; } }
+  .details h2 { font-size:1.4rem; margin-bottom:6px; }
+  .details h3 { font-size:1rem; margin:22px 0 6px; }
+  audio { width:100%; margin:8px 0; }
+  .steps { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(130px,1fr)); gap:12px; }
+  .steps img { width:100%; aspect-ratio:4/3; object-fit:contain; background:#eef1f4; border:1px solid #d5dce2; cursor:zoom-in; display:block; }
+  .steps li.big { grid-column:1 / -1; } .steps li.big img { cursor:zoom-out; }
+  .steps figcaption { font-size:.85rem; color:var(--soft); margin-top:4px; }
+  .steps figure { margin:0; }
+  dl { margin:0; } dt { font-weight:600; font-size:.9rem; margin-top:8px; } dd { margin:0; }
+  #card { text-align:center; border:1px solid #d5dce2; padding:18px; margin-bottom:18px; }
+  #qr { display:flex; justify-content:center; margin:10px 0; }
+  @media print { .bar, .top, #stage, .under, .details > :not(#card), #card button { display:none !important; } .view { display:block; } .details { border:0; } }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <a class="brand" href="#" id="siteTitle"></a>
+  <nav>
+    <a href="#">Explore</a>
+    <a id="fullPage" target="_blank" rel="noopener" hidden>Open full gallery</a>
+  </nav>
+</header>
+
+<main>
+  <!-- GALLERY -->
+  <section id="gallery">
+    <div class="hero"><span id="heroArt" style="display:contents"></span><div><h1 id="heroTitle"></h1></div></div>
+    <div class="welcome wrap"><h2>Welcome</h2><p id="siteIntro"></p></div>
+    <div class="wrap">
+      <div class="tabs" id="rooms" role="group" aria-label="Categories"></div>
+      <div class="grid" id="grid"></div>
+    </div>
+  </section>
+
+  <!-- ONE ARTWORK -->
+  <section id="viewer" class="wrap" hidden>
+    <p><a href="#">&larr; Explore</a></p>
+    <div class="top">
+      <h2 id="vTitle" tabindex="-1"></h2>
+      <div>
+        <button type="button" class="ghost" id="copyBtn">Copy link</button>
+        <button type="button" class="ghost" id="qrBtn" aria-expanded="false">QR code</button>
+      </div>
+    </div>
+    <div class="view">
+      <div>
+        <div id="stage">
+          <model-viewer id="mv" camera-controls ar ar-modes="webxr scene-viewer quick-look" shadow-intensity="1" shadow-softness="0.8"
+            exposure="1.05" environment-image="neutral" interaction-prompt="none" touch-action="pan-y">
+            <button slot="ar-button" id="arBtn">View in my room (AR)</button>
+            <button type="button" id="hearBtn" hidden>Hear the artist</button>
+          </model-viewer>
+          <img id="flat" alt="" hidden>
+          <div class="tools">
+            <button type="button" id="notesBtn" aria-pressed="true" aria-label="Show or hide notes on the art" title="Notes"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg></button>
+            <button type="button" id="resetBtn" aria-label="Reset the view" title="Reset view"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4"/></svg></button>
+            <button type="button" id="fullBtn" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+          </div>
+        </div>
+        <div class="under">
+          <label id="placeRow">In my room, put it
+            <select id="place"><option value="floor">on the floor or a table</option><option value="wall">on a wall</option></select>
+          </label>
+          <span id="arHelp"></span>
+        </div>
+      </div>
+
+      <aside class="details">
+        <div id="card" hidden>
+          <strong id="cardTitle"></strong>
+          <div id="qr"></div>
+          <p>Scan with your phone camera, then tap <b>View in my room</b>.</p>
+          <p style="margin-top:10px"><button type="button" class="ghost" onclick="window.print()">Print this QR card</button></p>
+        </div>
+        <h2>Artwork details</h2>
+        <h3>Artist statement</h3>
+        <p id="vStatement"></p>
+        <audio id="vAudio" controls hidden></audio>
+        <p style="margin-top:8px"><button type="button" class="ghost" id="readBtn">Read it to me</button></p>
+        <div id="processBox">
+          <h3>How it was made</h3>
+          <ol class="steps" id="steps"></ol>
+        </div>
+        <div id="notesBox">
+          <h3>Curator's note</h3>
+          <p id="vNotes"></p>
+        </div>
+        <h3>About this piece</h3>
+        <dl id="facts"></dl>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<script>
+/* =========================================================
+   1. SETTINGS  (change these)
+   ========================================================= */
+const SETTINGS = {
+  title: "The Window Gallery",
+  intro: "Turn each artwork around, hear about it, and place it in the room around you.",
+  widthInRoom: 0.6     // how wide a flat picture appears in AR, in meters
+};
+
+/* The artwork list is in works.js. Admins change it with admin.html. */
+
+/* ========= You don't need to change anything below ========= */
+const $ = id => document.getElementById(id);
+const inFrame = window.self !== window.top;   // true when shown inside a WordPress page
+let room = "All", current = null, glbURL = null, orbit = "";
+const allWorks = () => window.WORKS || [];
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+/* ---------- turn a flat picture into a framed 3D object (.glb) for AR ---------- */
+async function pictureToJpeg(url) {
+  const img = new Image(); img.src = url; await img.decode();
+  const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", .9));
+  return { blob, bytes: new Uint8Array(await blob.arrayBuffer()), ratio: c.height / c.width };
+}
+
+function makeGLB(jpeg, ratio) {
+  let w = SETTINGS.widthInRoom, h = w * ratio;
+  if (h > .9) { h = .9; w = h / ratio; }
+  const mat = w * .05, rim = w * .09, depth = .035;
+  const W = w / 2 + rim, H = h + 2 * rim;               // frame: half width, full height
+  const parts = [], views = [], accessors = [];
+  let offset = 0;
+  const addView = (data, target) => {
+    const pad = (4 - data.byteLength % 4) % 4;
+    views.push({ buffer: 0, byteOffset: offset, byteLength: data.byteLength, ...(target && { target }) });
+    parts.push(data, new Uint8Array(pad)); offset += data.byteLength + pad;
+    return views.length - 1;
+  };
+  const addAccessor = (arr, type, size, componentType, target) => {
+    const a = { bufferView: addView(new Uint8Array(arr.buffer), target), componentType, count: arr.length / size, type };
+    if (type === "VEC3") {
+      a.min = [0, 1, 2].map(i => Math.min(...arr.filter((_, n) => n % 3 === i)));
+      a.max = [0, 1, 2].map(i => Math.max(...arr.filter((_, n) => n % 3 === i)));
+    }
+    accessors.push(a); return accessors.length - 1;
+  };
+  const mesh = (quads, material, uv) => {             // each quad: 4 corners (counter-clockwise) + normal
+    const pos = [], nor = [], tex = [], idx = [];
+    quads.forEach(([corners, n], q) => {
+      corners.forEach(p => { pos.push(...p); nor.push(...n); });
+      if (uv) tex.push(0,1, 1,1, 1,0, 0,0);
+      idx.push(...[0,1,2,0,2,3].map(i => i + q * 4));
+    });
+    const attributes = { POSITION: addAccessor(new Float32Array(pos), "VEC3", 3, 5126, 34962),
+                         NORMAL: addAccessor(new Float32Array(nor), "VEC3", 3, 5126, 34962) };
+    if (uv) attributes.TEXCOORD_0 = addAccessor(new Float32Array(tex), "VEC2", 2, 5126, 34962);
+    return { attributes, indices: addAccessor(new Uint16Array(idx), "SCALAR", 1, 5123, 34963), material };
+  };
+  const flat = (hw, y0, y1, z) => [[[-hw,y0,z],[hw,y0,z],[hw,y1,z],[-hw,y1,z]], [0,0,1]];
+  const d = depth;
+  const box = [
+    flat(W, 0, H, d),
+    [[[W,0,0],[-W,0,0],[-W,H,0],[W,H,0]], [0,0,-1]],
+    [[[-W,0,0],[-W,0,d],[-W,H,d],[-W,H,0]], [-1,0,0]],
+    [[[W,0,d],[W,0,0],[W,H,0],[W,H,d]], [1,0,0]],
+    [[[-W,H,d],[W,H,d],[W,H,0],[-W,H,0]], [0,1,0]],
+    [[[-W,0,0],[W,0,0],[W,0,d],[-W,0,d]], [0,-1,0]]
+  ];
+  const primitives = [
+    mesh(box, 0),
+    mesh([flat(w/2 + mat, rim - mat, rim + h + mat, d + .002)], 1),
+    mesh([flat(w/2, rim, rim + h, d + .004)], 2, true)
+  ];
+  const imageView = addView(jpeg);
+  const paint = (rgb, extra) => ({ pbrMetallicRoughness: { baseColorFactor: [...rgb, 1], metallicFactor: 0, roughnessFactor: .9, ...extra } });
+  const json = {
+    asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives }],
+    materials: [ paint([.05,.025,.012]), paint([.85,.83,.78]), paint([1,1,1], { baseColorTexture: { index: 0 } }) ],
+    textures: [{ source: 0 }], images: [{ bufferView: imageView, mimeType: "image/jpeg" }],
+    accessors, bufferViews: views, buffers: [{ byteLength: offset }]
+  };
+  let text = new TextEncoder().encode(JSON.stringify(json));
+  const padded = new Uint8Array(Math.ceil(text.length / 4) * 4).fill(32); padded.set(text); text = padded;
+  const head = new Uint32Array([0x46546C67, 2, 28 + text.length + offset, text.length, 0x4E4F534A]);
+  return new Blob([head, text, new Uint32Array([offset, 0x004E4942]), ...parts], { type: "model/gltf-binary" });
+}
+
+/* ---------- screens ---------- */
+function showGallery() {
+  $("heroArt").replaceChildren(...allWorks().slice(0, 6).map(w => el("img", { src: w.image, alt: "" })));
+  const names = [...new Set(allWorks().map(w => w.room))].sort();
+  $("rooms").replaceChildren(...["All", ...names].map(name => {
+    const b = el("button", { type: "button", textContent: name, onclick: () => { room = name; showGallery(); } });
+    b.setAttribute("aria-pressed", name === room);
+    return b;
+  }));
+  $("grid").replaceChildren(...allWorks().filter(w => room === "All" || w.room === room).map(w => {
+    const b = el("button", { type: "button", className: "piece" + (w.model ? "" : " flatwork"), onclick: () => location.hash = "art=" + w.id },
+      el("i", {}, el("img", { src: w.image, alt: w.alt, loading: "lazy" })),
+      el("b", { textContent: w.title }),
+      el("span", { textContent: w.by + " · " + (w.model ? "3D art" : "picture") }));
+    return b;
+  }));
+}
+
+function showDetails(w) {
+  $("vTitle").textContent = w.title; $("vStatement").textContent = w.statement;
+  $("vAudio").hidden = !w.audio; if (w.audio) $("vAudio").src = w.audio; else $("vAudio").removeAttribute("src");
+  $("readBtn").hidden = !!w.audio || !("speechSynthesis" in window);
+  $("hearBtn").textContent = w.audio ? "Hear the artist" : "Read it to me";
+
+  const steps = w.process || [];
+  $("processBox").hidden = !steps.length && !w.how;
+  $("steps").replaceChildren(...steps.map(s => {
+    const li = el("li"), img = el("img", { src: s.image, alt: s.caption || "A step in making this piece" });
+    img.tabIndex = 0;
+    img.onclick = () => li.classList.toggle("big");
+    img.onkeydown = e => { if (e.key === "Enter") li.classList.toggle("big"); };
+    li.append(el("figure", {}, img, el("figcaption", { textContent: s.caption || "" })));
+    return li;
+  }));
+  if (w.how) $("steps").append(el("li", { className: "big", textContent: w.how }));
+  $("notesBox").hidden = !w.notes; $("vNotes").textContent = w.notes || "";
+  $("facts").replaceChildren(...[["Artist", w.by], ["Category", w.room], ["Made with", w.made]]
+    .filter(f => f[1]).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
+}
+
+async function showWork(w) {
+  current = w;
+  showDetails(w);
+  $("vTitle").focus();
+
+  const link = location.href.split("#")[0] + "#art=" + w.id;
+  const canQR = /^https?:/.test(location.protocol) && !!window.QRCode;
+  $("qrBtn").hidden = !canQR; $("card").hidden = true; $("qrBtn").setAttribute("aria-expanded", "false");
+  $("qr").replaceChildren(); $("cardTitle").textContent = w.title;
+  if (canQR) new QRCode($("qr"), { text: link, width: 170, height: 170 });
+
+  $("placeRow").hidden = inFrame;
+  $("place").value = w.model ? "floor" : "wall";
+  $("arHelp").replaceChildren(inFrame
+    ? el("a", { className: "btn", target: "_blank", rel: "noopener", href: link, textContent: "Open to see it in your room" })
+    : "Drag to turn it. On a phone, tap “View in my room”.");
+
+  // 3D + AR. If the 3D library can't load, the picture shows instead.
+  const mv = $("mv"), has3D = !!customElements.get("model-viewer");
+  mv.hidden = !has3D; $("flat").hidden = has3D; $("flat").src = w.image; $("flat").alt = w.alt;
+  document.querySelector(".tools").hidden = !has3D;
+  if (inFrame) mv.removeAttribute("ar"); // AR only works on the full page
+  mv.setAttribute("ar-placement", $("place").value);
+  orbit = w.model ? "25deg 72deg 105%" : "0deg 90deg auto";
+  mv.removeAttribute("src"); mv.alt = w.alt;
+  mv.setAttribute("camera-orbit", orbit);
+  mv.setAttribute("min-camera-orbit", "auto 0deg auto"); mv.setAttribute("max-camera-orbit", "auto 180deg auto");
+
+  // numbered notes pinned on the art
+  mv.querySelectorAll(".pin").forEach(p => p.remove());
+  (w.pins || []).forEach((p, i) => {
+    const b = el("button", { type: "button", className: "pin", slot: "hotspot-" + i }, el("span", { textContent: p.label }));
+    b.dataset.position = p.pos; b.dataset.normal = p.normal; b.dataset.visibilityAttribute = "visible";
+    mv.append(b);
+  });
+  $("notesBtn").hidden = !(w.pins || []).length;
+
+  if (glbURL) { URL.revokeObjectURL(glbURL); glbURL = null; }
+  try {
+    if (w.model) { mv.src = w.model; return; }
+    const pic = await pictureToJpeg(w.image);
+    if (current !== w) return;
+    glbURL = URL.createObjectURL(makeGLB(pic.bytes, pic.ratio));
+    mv.src = glbURL;
+  } catch (err) { console.error(err); mv.hidden = true; $("flat").hidden = false; }
+}
+
+function route() {
+  window.speechSynthesis?.cancel(); $("vAudio").pause();
+  const id = location.hash.startsWith("#art=") ? location.hash.slice(5) : "";
+  const work = allWorks().find(w => w.id === id);
+  $("gallery").hidden = !!work; $("viewer").hidden = !work;
+  if (work) { showWork(work); window.scrollTo(0, 0); } else { current = null; showGallery(); }
+}
+
+/* ---------- buttons ---------- */
+const speak = () => { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(current.title + ". " + current.statement)); };
+$("readBtn").onclick = speak;
+$("hearBtn").onclick = () => { if (current.audio) { $("vAudio").currentTime = 0; $("vAudio").play(); } else speak(); };
+$("mv").addEventListener("ar-status", e => $("hearBtn").hidden = e.detail.status !== "session-started" && e.detail.status !== "object-placed");
+$("place").onchange = e => $("mv").setAttribute("ar-placement", e.target.value);
+$("notesBtn").onclick = () => { const off = $("mv").classList.toggle("nonotes"); $("notesBtn").setAttribute("aria-pressed", !off); };
+$("resetBtn").onclick = () => { const mv = $("mv"); mv.cameraOrbit = orbit; mv.cameraTarget = "auto auto auto"; mv.fieldOfView = "auto"; mv.jumpCameraToGoal?.(); };
+$("fullBtn").onclick = () => document.fullscreenElement ? document.exitFullscreen() : $("stage").requestFullscreen();
+$("fullBtn").hidden = !document.fullscreenEnabled;
+$("qrBtn").onclick = () => { $("card").hidden = !$("card").hidden; $("qrBtn").setAttribute("aria-expanded", !$("card").hidden); if (!$("card").hidden) $("card").scrollIntoView({ block: "nearest" }); };
+$("copyBtn").onclick = async () => {
+  const link = location.href;
+  try { await navigator.clipboard.writeText(link); $("copyBtn").textContent = "Copied"; }
+  catch { prompt("Copy this link:", link); }
+  setTimeout(() => $("copyBtn").textContent = "Copy link", 1500);
+};
+
+/* ---------- start ---------- */
+function start() {
+  document.title = SETTINGS.title; $("siteTitle").textContent = $("heroTitle").textContent = SETTINGS.title; $("siteIntro").textContent = SETTINGS.intro;
+  if (inFrame) { $("fullPage").hidden = false; $("fullPage").href = location.href.split("#")[0]; }
+  window.addEventListener("hashchange", route);
+  route();
+  customElements.whenDefined("model-viewer").then(() => { if (current) showWork(current); });
+}
+const list = document.createElement("script");
+list.src = "works.js?v=" + Date.now();      // always get the newest list
+list.onload = start;
+list.onerror = () => { $("siteTitle").textContent = SETTINGS.title; $("siteIntro").textContent = "The artwork list (works.js) is missing."; };
+document.head.append(list);
+</script>
+</body>
+</html>

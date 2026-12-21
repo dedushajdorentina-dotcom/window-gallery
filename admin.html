@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Gallery admin</title>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0 auto; max-width:640px; padding:20px; background:#f4f1ea; color:#1f2430; font:17px/1.5 system-ui, sans-serif; }
+  h1, h2 { font-family:Georgia, serif; font-weight:400; line-height:1.2; }
+  form, .box { background:#fff; border-radius:14px; padding:22px; display:grid; gap:14px; margin-bottom:20px; }
+  label { display:grid; gap:4px; }
+  label.check { display:flex; gap:10px; align-items:start; }
+  input[type=text], select, textarea { font:inherit; padding:9px; border:1.5px solid #aab; border-radius:8px; width:100%; }
+  button { font:inherit; cursor:pointer; border:1.5px solid #1d5f8a; background:#1d5f8a; color:#fff; border-radius:999px; padding:9px 18px; }
+  button:disabled { opacity:.45; cursor:default; }
+  .ghost { background:transparent; color:#1d5f8a; }
+  ul { list-style:none; padding:0; margin:0; }
+  li { display:flex; justify-content:space-between; gap:10px; align-items:center; padding:6px 0; border-bottom:1px solid #eee; }
+  audio { width:100%; }
+  [hidden] { display:none !important; }
+  model-viewer { width:100%; height:auto; aspect-ratio:1; background:radial-gradient(ellipse at 50% 72%, #6b7580 0%, #2b3239 38%, #12161b 75%); border-radius:8px; }
+  .pin { width:auto; padding:2px 10px; font-size:13px; background:#0a0e12d9; border:1.5px solid #fff; }
+  small { color:#5c6873; }
+</style>
+</head>
+<body>
+<h1>Gallery admin</h1>
+<p>1. Add one or more pieces. 2. Download the files. 3. Upload them all to the same place as the gallery.</p>
+
+<form id="form">
+  <label>3D art, .glb file <small>Under 10 MB loads best on phones. Leave empty if the piece is a flat picture.</small><input type="file" id="fModel" accept=".glb"></label>
+  <div id="pinBox" hidden>
+    <model-viewer id="preview" camera-controls camera-orbit="25deg 72deg 105%" shadow-intensity="1" exposure="1.05" environment-image="neutral" interaction-prompt="none" touch-action="pan-y"></model-viewer>
+    <small>Turn it to the angle you want on its card.</small>
+    <label style="margin-top:10px">Notes on the art (optional): type a note, then tap that spot on the art. Tap a note to remove it.<input type="text" id="fPin" maxlength="30"></label>
+  </div>
+  <label>Picture <small id="picHint">Needed for a flat picture. For 3D art you can skip it.</small><input type="file" id="fImage" accept="image/*"></label>
+  <label>Title<input type="text" id="fTitle" maxlength="60" required></label>
+  <label>Artist nickname (no real names)<input type="text" id="fBy" maxlength="30" required></label>
+  <label>Category (pick one or type a new one)<input type="text" id="fRoom" list="cats" maxlength="30" required><datalist id="cats"></datalist></label>
+  <label>Artist statement<textarea id="fStatement" rows="4" maxlength="600" required></textarea></label>
+  <label>Describe the art for someone who can't see it<input type="text" id="fAlt" maxlength="200" required></label>
+  <div>
+    <p style="margin:0 0 6px">Voice (optional): record, or choose an audio file.</p>
+    <button type="button" class="ghost" id="recBtn">Start recording</button>
+    <input type="file" id="fAudio" accept="audio/*" aria-label="Choose an audio file">
+    <audio id="recPlay" controls hidden></audio>
+  </div>
+  <label>How it was made: pictures, in order (optional) <small>Sketch, first try, finished piece.</small><input type="file" id="fSteps" accept="image/*" multiple></label>
+  <label>One line about each of those pictures<textarea id="fCaptions" rows="3" maxlength="400"></textarea></label>
+  <label>Curator's note (optional)<textarea id="fNotes" rows="3" maxlength="500"></textarea></label>
+  <label>Made with (optional)<input type="text" id="fMade" maxlength="100" placeholder="pencil, image-to-3D"></label>
+  <label class="check"><input type="checkbox" required> <span>Permission is on file, and there are no faces or real names.</span></label>
+  <button id="addBtn" disabled>Add to list</button>
+  <p id="msg" role="status">Loading the current list…</p>
+</form>
+
+<div class="box">
+  <h2 style="margin:0">In the gallery</h2>
+  <ul id="list"></ul>
+  <button id="dlBtn" disabled>Download files</button>
+  <p id="dlMsg" role="status"></p>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let works = null, files = new Map(), recorded = null, recorder = null, changed = false, pins = [], modelURL = null;
+
+function render() {
+  $("cats").replaceChildren(...[...new Set(works.map(w => w.room))].sort().map(n => new Option(n)));
+  $("list").replaceChildren(...works.map(w => {
+    const li = document.createElement("li"), name = document.createElement("span"), b = document.createElement("button");
+    name.textContent = w.title + " · " + w.by + (files.has(w.id) ? " (new)" : "");
+    b.textContent = "Remove"; b.className = "ghost"; b.type = "button";
+    b.onclick = () => {
+      if (!confirm("Remove “" + w.title + "” from the gallery?")) return;
+      works = works.filter(x => x !== w); files.delete(w.id); changed = true; render();
+      const old = [w.image, w.audio, w.model, ...(w.process || []).map(p => p.image)].filter(f => f && !/^(sample|data):/.test(f));
+      $("dlMsg").textContent = old.length ? "Also delete these files where the gallery lives: " + old.join(", ") : "";
+    };
+    li.append(name, b); return li;
+  }));
+  $("dlBtn").disabled = !changed;
+}
+
+async function toJpeg(file) {          // shrinks the photo and drops its location data
+  const url = URL.createObjectURL(file), img = new Image(); img.src = url; await img.decode();
+  const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  URL.revokeObjectURL(url);
+  return new Promise(r => c.toBlob(r, "image/jpeg", .9));
+}
+const audioExt = blob => /mp4|m4a/.test(blob.type) ? "m4a" : /mpeg|mp3/.test(blob.type) ? "mp3" : /wav/.test(blob.type) ? "wav" : /ogg/.test(blob.type) ? "ogg" : "webm";
+
+$("recBtn").onclick = async () => {
+  if (recorder?.state === "recording") { recorder.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const type = ["audio/mp4;codecs=mp4a.40.2", "audio/mp4"].find(t => MediaRecorder.isTypeSupported(t));  // plays on iPhones
+    const chunks = []; recorder = new MediaRecorder(stream, type ? { mimeType: type } : {});
+    recorder.ondataavailable = e => chunks.push(e.data);
+    recorder.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      recorded = new Blob(chunks, { type: recorder.mimeType });
+      $("recPlay").src = URL.createObjectURL(recorded); $("recPlay").hidden = false; $("recBtn").textContent = "Record again";
+    };
+    recorder.start(); $("recBtn").textContent = "Stop recording";
+  } catch (e) { $("msg").textContent = "No microphone. Choose an audio file instead."; }
+};
+
+/* ---------- 3D preview and notes pinned on the art ---------- */
+function drawPins() {
+  const mv = $("preview");
+  mv.querySelectorAll(".pin").forEach(p => p.remove());
+  pins.forEach((p, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "pin"; b.slot = "hotspot-" + i; b.textContent = p.label;
+    b.dataset.position = p.pos; b.dataset.normal = p.normal;
+    b.onclick = e => { e.stopPropagation(); pins.splice(i, 1); drawPins(); };
+    mv.append(b);
+  });
+}
+function resetPreview() {
+  pins = []; drawPins(); $("pinBox").hidden = true; $("preview").removeAttribute("src");
+  if (modelURL) { URL.revokeObjectURL(modelURL); modelURL = null; }
+}
+$("fModel").onchange = () => {
+  resetPreview();
+  const file = $("fModel").files[0];
+  if (!file) return;
+  modelURL = URL.createObjectURL(file); $("preview").src = modelURL; $("pinBox").hidden = false;
+  $("msg").textContent = file.size > 10e6 ? "That 3D file is big, so it will load slowly on phones." : "";
+};
+let downAt = null;
+$("preview").addEventListener("pointerdown", e => downAt = [e.clientX, e.clientY]);
+$("preview").addEventListener("click", e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;   // that was a drag
+  const label = $("fPin").value.trim(), hit = $("preview").positionAndNormalFromPoint(e.clientX, e.clientY);
+  if (!label) { $("msg").textContent = "Type the note first, then tap the art."; return; }
+  if (!hit) return;
+  pins.push({ pos: hit.position.toString(), normal: hit.normal.toString(), label });
+  $("fPin").value = ""; $("msg").textContent = ""; drawPins();
+});
+
+async function cardPicture() {          // photo of the 3D art, on the same dark backdrop as the gallery
+  const mv = $("preview");
+  mv.scrollIntoView({ block: "center" });
+  if (!mv.loaded) await new Promise((ok, no) => { mv.addEventListener("load", ok, { once: true }); mv.addEventListener("error", no, { once: true }); });
+  await new Promise(r => setTimeout(r, 600));
+  const img = await createImageBitmap(await mv.toBlob());
+  const c = document.createElement("canvas"); c.width = c.height = 700;
+  const g = c.getContext("2d"), back = g.createRadialGradient(350, 500, 0, 350, 500, 520);
+  back.addColorStop(0, "#6b7580"); back.addColorStop(.38, "#2b3239"); back.addColorStop(.75, "#12161b");
+  g.fillStyle = back; g.fillRect(0, 0, 700, 700);
+  const k = Math.min(700 / img.width, 700 / img.height);
+  g.drawImage(img, (700 - img.width * k) / 2, (700 - img.height * k) / 2, img.width * k, img.height * k);
+  return new Promise(r => c.toBlob(r, "image/jpeg", .88));
+}
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  if (recorder?.state === "recording") { $("msg").textContent = "Stop the recording first."; return; }
+  const photo = $("fImage").files[0], model = $("fModel").files[0];
+  if (!photo && !model) { $("msg").textContent = "Choose a 3D file or a picture."; return; }
+  $("addBtn").disabled = true; $("msg").textContent = "Adding…";
+  try {
+    const picture = photo ? await toJpeg(photo) : await cardPicture();
+    const stepPictures = await Promise.all([...$("fSteps").files].map(toJpeg));
+    const captions = $("fCaptions").value.split("\n").map(t => t.trim());
+    const slug = $("fTitle").value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "art";
+    const id = slug + "-" + Date.now().toString(36);
+    const audio = $("fAudio").files[0] || recorded;
+    const w = { id, title: $("fTitle").value.trim(), by: $("fBy").value.trim(), room: $("fRoom").value.trim(),
+      statement: $("fStatement").value.trim(), alt: $("fAlt").value.trim(),
+      image: id + ".jpg", audio: audio ? id + "." + audioExt(audio) : "", model: model ? id + ".glb" : "",
+      process: stepPictures.map((_, i) => ({ image: id + "-step" + (i + 1) + ".jpg", caption: captions[i] || "" })),
+      notes: $("fNotes").value.trim(), made: $("fMade").value.trim(), pins };
+    files.set(id, [[w.image, picture], audio && [w.audio, audio], model && [w.model, model],
+      ...stepPictures.map((blob, i) => [w.process[i].image, blob])].filter(Boolean));
+    works.unshift(w); changed = true; render();
+    $("form").reset(); resetPreview(); recorded = null; $("recPlay").hidden = true; $("recBtn").textContent = "Start recording";
+    $("msg").textContent = "Added “" + w.title + "”. It is not public yet: download and upload the files.";
+  } catch (err) { console.error(err); $("msg").textContent = "A file didn't open. Use JPG or PNG pictures and a .glb for 3D."; }
+  $("addBtn").disabled = false;
+};
+
+$("dlBtn").onclick = async () => {
+  const text = "// Artwork list. Use admin.html to change it.\nwindow.WORKS = " + JSON.stringify(works, null, 1) + ";\n";
+  const all = [...[...files.values()].flat(), ["works.js", new Blob([text], { type: "text/javascript" })]];
+  for (const [name, blob] of all) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    await new Promise(r => setTimeout(r, 400));
+  }
+  $("dlMsg").textContent = "Upload these " + all.length + " file(s): " + all.map(f => f[0]).join(", ") + ". If your browser asks, allow multiple downloads. The list must be named exactly works.js, so rename it if it saved as “works (1).js”.";
+};
+
+window.onbeforeunload = () => files.size ? true : undefined;
+
+// Start from the list that is live now, so nothing gets overwritten.
+const script = document.createElement("script");
+script.src = "works.js?v=" + Date.now();
+script.onload = () => { works = window.WORKS; $("addBtn").disabled = false; $("msg").textContent = ""; render(); };
+script.onerror = () => { $("msg").textContent = "Couldn't load works.js, so adding is off. Put admin.html next to works.js."; };
+document.head.append(script);
+</script>
+</body>
+</html>
