@@ -18,17 +18,26 @@
   button:disabled { opacity:.45; cursor:default; }
   .ghost { background:transparent; color:#1d5f8a; }
   ul { list-style:none; padding:0; margin:0; }
-  li { display:flex; justify-content:space-between; gap:10px; align-items:center; padding:6px 0; border-bottom:1px solid #eee; }
+  li { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; align-items:center; padding:6px 0; border-bottom:1px solid #eee; }
   audio { width:100%; }
   [hidden] { display:none !important; }
   model-viewer { width:100%; height:auto; aspect-ratio:1; background:radial-gradient(ellipse at 50% 72%, #6b7580 0%, #2b3239 38%, #12161b 75%); border-radius:8px; }
   .pin { width:auto; padding:2px 10px; font-size:13px; background:#0a0e12d9; border:1.5px solid #fff; }
   small { color:#5c6873; }
+  details { flex-basis:100%; }
+  details img { width:100%; max-width:320px; display:block; margin-top:8px; border:1px solid #ddd; }
 </style>
 </head>
 <body>
 <h1>Gallery admin</h1>
 <p>1. Add one or more pieces. 2. Download the files. 3. Upload them all to the same place as the gallery.</p>
+
+<div class="box">
+  <h2 style="margin:0">How it was made (admin only)</h2>
+  <p style="margin:0">Visitors never see these. They are kept in one private file on your computer. Don't upload that file.</p>
+  <label>Open your private file <input type="file" id="fPrivate" accept=".json"></label>
+  <p id="privMsg" role="status" style="margin:0"></p>
+</div>
 
 <form id="form">
   <label>3D art, .glb file <small>Under 10 MB loads best on phones. Leave empty if the piece is a flat picture.</small><input type="file" id="fModel" accept=".glb"></label>
@@ -49,7 +58,7 @@
     <input type="file" id="fAudio" accept="audio/*" aria-label="Choose an audio file">
     <audio id="recPlay" controls hidden></audio>
   </div>
-  <label>How it was made: pictures, in order (optional) <small>Sketch, first try, finished piece.</small><input type="file" id="fSteps" accept="image/*" multiple></label>
+  <label>How it was made: pictures, in order (optional, admin only) <small>Sketch, first try, finished piece.</small><input type="file" id="fSteps" accept="image/*" multiple></label>
   <label>One line about each of those pictures<textarea id="fCaptions" rows="3" maxlength="400"></textarea></label>
   <label>Curator's note (optional)<textarea id="fNotes" rows="3" maxlength="500"></textarea></label>
   <label>Made with (optional)<input type="text" id="fMade" maxlength="100" placeholder="pencil, image-to-3D"></label>
@@ -67,7 +76,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let works = null, files = new Map(), recorded = null, recorder = null, changed = false, pins = [], modelURL = null;
+let works = null, files = new Map(), recorded = null, recorder = null, changed = false, pins = [], modelURL = null, priv = {}, privChanged = false, privOpened = false;
 
 function render() {
   $("cats").replaceChildren(...[...new Set(works.map(w => w.room))].sort().map(n => new Option(n)));
@@ -77,13 +86,24 @@ function render() {
     b.textContent = "Remove"; b.className = "ghost"; b.type = "button";
     b.onclick = () => {
       if (!confirm("Remove “" + w.title + "” from the gallery?")) return;
-      works = works.filter(x => x !== w); files.delete(w.id); changed = true; render();
-      const old = [w.image, w.audio, w.model, ...(w.process || []).map(p => p.image)].filter(f => f && !/^(sample|data):/.test(f));
+      works = works.filter(x => x !== w); files.delete(w.id); changed = true; if (priv[w.id]) { delete priv[w.id]; privChanged = true; } render();
+      const old = [w.image, w.audio, w.model].filter(f => f && !/^(sample|data):/.test(f));
       $("dlMsg").textContent = old.length ? "Also delete these files where the gallery lives: " + old.join(", ") : "";
     };
-    li.append(name, b); return li;
+    li.append(name, b);
+    if (priv[w.id]) {
+      const d = document.createElement("details"), sum = document.createElement("summary");
+      sum.textContent = "How it was made (" + priv[w.id].length + ")"; d.append(sum);
+      priv[w.id].forEach(s => {
+        const img = document.createElement("img"), cap = document.createElement("small");
+        img.src = s.image; img.alt = s.caption || "A step in making this piece"; cap.textContent = s.caption || "";
+        d.append(img, cap);
+      });
+      li.append(d);
+    }
+    return li;
   }));
-  $("dlBtn").disabled = !changed;
+  $("dlBtn").disabled = !changed && !privChanged;
 }
 
 async function toJpeg(file) {          // shrinks the photo and drops its location data
@@ -95,6 +115,17 @@ async function toJpeg(file) {          // shrinks the photo and drops its locati
   URL.revokeObjectURL(url);
   return new Promise(r => c.toBlob(r, "image/jpeg", .9));
 }
+const toDataURL = blob => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); });
+$("fPrivate").onchange = async () => {
+  const file = $("fPrivate").files[0];
+  if (!file || !works) return;
+  try {
+    const data = JSON.parse(await file.text()).howItWasMade;
+    if (!data) throw new Error("not the private file");
+    priv = { ...data, ...priv }; privOpened = true; render();
+    $("privMsg").textContent = "Opened. Look under each piece in the list below.";
+  } catch (e) { $("privMsg").textContent = "That isn't the private file."; }
+};
 const audioExt = blob => /mp4|m4a/.test(blob.type) ? "m4a" : /mpeg|mp3/.test(blob.type) ? "mp3" : /wav/.test(blob.type) ? "wav" : /ogg/.test(blob.type) ? "ogg" : "webm";
 
 $("recBtn").onclick = async () => {
@@ -178,10 +209,12 @@ $("form").onsubmit = async e => {
     const w = { id, title: $("fTitle").value.trim(), by: $("fBy").value.trim(), room: $("fRoom").value.trim(),
       statement: $("fStatement").value.trim(), alt: $("fAlt").value.trim(),
       image: id + ".jpg", audio: audio ? id + "." + audioExt(audio) : "", model: model ? id + ".glb" : "",
-      process: stepPictures.map((_, i) => ({ image: id + "-step" + (i + 1) + ".jpg", caption: captions[i] || "" })),
       notes: $("fNotes").value.trim(), made: $("fMade").value.trim(), pins };
-    files.set(id, [[w.image, picture], audio && [w.audio, audio], model && [w.model, model],
-      ...stepPictures.map((blob, i) => [w.process[i].image, blob])].filter(Boolean));
+    if (stepPictures.length) {
+      priv[id] = await Promise.all(stepPictures.map(async (blob, i) => ({ image: await toDataURL(blob), caption: captions[i] || "" })));
+      privChanged = true;
+    }
+    files.set(id, [[w.image, picture], audio && [w.audio, audio], model && [w.model, model]].filter(Boolean));
     works.unshift(w); changed = true; render();
     $("form").reset(); resetPreview(); recorded = null; $("recPlay").hidden = true; $("recBtn").textContent = "Start recording";
     $("msg").textContent = "Added “" + w.title + "”. It is not public yet: download and upload the files.";
@@ -192,12 +225,14 @@ $("form").onsubmit = async e => {
 $("dlBtn").onclick = async () => {
   const text = "// Artwork list. Use admin.html to change it.\nwindow.WORKS = " + JSON.stringify(works, null, 1) + ";\n";
   const all = [...[...files.values()].flat(), ["works.js", new Blob([text], { type: "text/javascript" })]];
+  const upload = all.map(f => f[0]);
+  if (privChanged) all.push(["PRIVATE-how-it-was-made.json", new Blob([JSON.stringify({ howItWasMade: priv })], { type: "application/json" })]);
   for (const [name, blob] of all) {
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.append(a); a.click(); a.remove();
     await new Promise(r => setTimeout(r, 400));
   }
-  $("dlMsg").textContent = "Upload these " + all.length + " file(s): " + all.map(f => f[0]).join(", ") + ". If your browser asks, allow multiple downloads. The list must be named exactly works.js, so rename it if it saved as “works (1).js”.";
+  $("dlMsg").textContent = "Upload these " + upload.length + " file(s): " + upload.join(", ") + (privChanged ? ". Keep PRIVATE-how-it-was-made.json on your computer and don't upload it" + (privOpened ? "" : " (it only has the new pieces, so don't replace your old one with it)") : "") + ". If your browser asks, allow multiple downloads. The list must be named exactly works.js, so rename it if it saved as “works (1).js”.";
 };
 
 window.onbeforeunload = () => files.size ? true : undefined;

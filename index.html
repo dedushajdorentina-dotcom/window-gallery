@@ -60,23 +60,15 @@
   .pin span { position:absolute; left:50%; bottom:22px; transform:translateX(-50%); white-space:nowrap; background:#0a0e12d9; color:#fff; font-size:13px; padding:2px 8px; border-bottom:2px solid #3aa0e0; }
   .pin:not([data-visible]) { opacity:.2; }
   .nonotes .pin { display:none; }
-  .under { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top:12px; color:var(--soft); font-size:.95rem; }
-  select { font:inherit; padding:7px; border:1.5px solid #aab; border-radius:6px; }
-
   .details { border-left:1px solid #d5dce2; padding-left:24px; }
   @media (max-width:800px) { .details { border-left:0; padding-left:0; } }
   .details h2 { font-size:1.4rem; margin-bottom:6px; }
   .details h3 { font-size:1rem; margin:22px 0 6px; }
   audio { width:100%; margin:8px 0; }
-  .steps { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(130px,1fr)); gap:12px; }
-  .steps img { width:100%; aspect-ratio:4/3; object-fit:contain; background:#eef1f4; border:1px solid #d5dce2; cursor:zoom-in; display:block; }
-  .steps li.big { grid-column:1 / -1; } .steps li.big img { cursor:zoom-out; }
-  .steps figcaption { font-size:.85rem; color:var(--soft); margin-top:4px; }
-  .steps figure { margin:0; }
   dl { margin:0; } dt { font-weight:600; font-size:.9rem; margin-top:8px; } dd { margin:0; }
   #card { text-align:center; border:1px solid #d5dce2; padding:18px; margin-bottom:18px; }
   #qr { display:flex; justify-content:center; margin:10px 0; }
-  @media print { .bar, .top, #stage, .under, .details > :not(#card), #card button { display:none !important; } .view { display:block; } .details { border:0; } }
+  @media print { .bar, .top, #stage, .details > :not(#card), #card button { display:none !important; } .view { display:block; } .details { border:0; } }
 </style>
 </head>
 <body>
@@ -125,12 +117,6 @@
             <button type="button" id="fullBtn" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
           </div>
         </div>
-        <div class="under">
-          <label id="placeRow">In my room, put it
-            <select id="place"><option value="floor">on the floor or a table</option><option value="wall">on a wall</option></select>
-          </label>
-          <span id="arHelp"></span>
-        </div>
       </div>
 
       <aside class="details">
@@ -145,10 +131,6 @@
         <p id="vStatement"></p>
         <audio id="vAudio" controls hidden></audio>
         <p style="margin-top:8px"><button type="button" class="ghost" id="readBtn">Read it to me</button></p>
-        <div id="processBox">
-          <h3>How it was made</h3>
-          <ol class="steps" id="steps"></ol>
-        </div>
         <div id="notesBox">
           <h3>Curator's note</h3>
           <p id="vNotes"></p>
@@ -275,17 +257,6 @@ function showDetails(w) {
   $("readBtn").hidden = !!w.audio || !("speechSynthesis" in window);
   $("hearBtn").textContent = w.audio ? "Hear the artist" : "Read it to me";
 
-  const steps = w.process || [];
-  $("processBox").hidden = !steps.length && !w.how;
-  $("steps").replaceChildren(...steps.map(s => {
-    const li = el("li"), img = el("img", { src: s.image, alt: s.caption || "A step in making this piece" });
-    img.tabIndex = 0;
-    img.onclick = () => li.classList.toggle("big");
-    img.onkeydown = e => { if (e.key === "Enter") li.classList.toggle("big"); };
-    li.append(el("figure", {}, img, el("figcaption", { textContent: s.caption || "" })));
-    return li;
-  }));
-  if (w.how) $("steps").append(el("li", { className: "big", textContent: w.how }));
   $("notesBox").hidden = !w.notes; $("vNotes").textContent = w.notes || "";
   $("facts").replaceChildren(...[["Artist", w.by], ["Category", w.room], ["Made with", w.made]]
     .filter(f => f[1]).flatMap(([k, v]) => [el("dt", { textContent: k }), el("dd", { textContent: v })]));
@@ -302,18 +273,12 @@ async function showWork(w) {
   $("qr").replaceChildren(); $("cardTitle").textContent = w.title;
   if (canQR) new QRCode($("qr"), { text: link, width: 170, height: 170 });
 
-  $("placeRow").hidden = inFrame;
-  $("place").value = w.model ? "floor" : "wall";
-  $("arHelp").replaceChildren(inFrame
-    ? el("a", { className: "btn", target: "_blank", rel: "noopener", href: link, textContent: "Open to see it in your room" })
-    : "Drag to turn it. On a phone, tap “View in my room”.");
-
   // 3D + AR. If the 3D library can't load, the picture shows instead.
   const mv = $("mv"), has3D = !!customElements.get("model-viewer");
   mv.hidden = !has3D; $("flat").hidden = has3D; $("flat").src = w.image; $("flat").alt = w.alt;
   document.querySelector(".tools").hidden = !has3D;
   if (inFrame) mv.removeAttribute("ar"); // AR only works on the full page
-  mv.setAttribute("ar-placement", $("place").value);
+  mv.setAttribute("ar-placement", w.model ? "floor" : "wall");
   orbit = w.model ? "25deg 72deg 105%" : "0deg 90deg auto";
   mv.removeAttribute("src"); mv.alt = w.alt;
   mv.setAttribute("camera-orbit", orbit);
@@ -351,7 +316,6 @@ const speak = () => { speechSynthesis.cancel(); speechSynthesis.speak(new Speech
 $("readBtn").onclick = speak;
 $("hearBtn").onclick = () => { if (current.audio) { $("vAudio").currentTime = 0; $("vAudio").play(); } else speak(); };
 $("mv").addEventListener("ar-status", e => $("hearBtn").hidden = e.detail.status !== "session-started" && e.detail.status !== "object-placed");
-$("place").onchange = e => $("mv").setAttribute("ar-placement", e.target.value);
 $("notesBtn").onclick = () => { const off = $("mv").classList.toggle("nonotes"); $("notesBtn").setAttribute("aria-pressed", !off); };
 $("resetBtn").onclick = () => { const mv = $("mv"); mv.cameraOrbit = orbit; mv.cameraTarget = "auto auto auto"; mv.fieldOfView = "auto"; mv.jumpCameraToGoal?.(); };
 $("fullBtn").onclick = () => document.fullscreenElement ? document.exitFullscreen() : $("stage").requestFullscreen();
