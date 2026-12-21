@@ -22,7 +22,6 @@
   audio { width:100%; }
   [hidden] { display:none !important; }
   model-viewer { width:100%; height:auto; aspect-ratio:1; background:radial-gradient(ellipse at 50% 72%, #6b7580 0%, #2b3239 38%, #12161b 75%); border-radius:8px; }
-  .pin { width:auto; padding:2px 10px; font-size:13px; background:#0a0e12d9; border:1.5px solid #fff; }
   small { color:#5c6873; }
   details { flex-basis:100%; }
   details img { width:100%; max-width:320px; display:block; margin-top:8px; border:1px solid #ddd; }
@@ -44,7 +43,6 @@
   <div id="pinBox" hidden>
     <model-viewer id="preview" camera-controls camera-orbit="25deg 72deg 105%" shadow-intensity="1" exposure="1.05" environment-image="neutral" interaction-prompt="none" touch-action="pan-y"></model-viewer>
     <small>Turn it to the angle you want on its card.</small>
-    <label style="margin-top:10px">Notes on the art (optional): type a note, then tap that spot on the art. Tap a note to remove it.<input type="text" id="fPin" maxlength="30"></label>
   </div>
   <label>Picture <small id="picHint">Needed for a flat picture. For 3D art you can skip it.</small><input type="file" id="fImage" accept="image/*"></label>
   <label>Title<input type="text" id="fTitle" maxlength="60" required></label>
@@ -76,7 +74,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let works = null, files = new Map(), recorded = null, recorder = null, changed = false, pins = [], modelURL = null, priv = {}, privChanged = false, privOpened = false;
+let works = null, files = new Map(), recorded = null, recorder = null, changed = false, modelURL = null, priv = {}, privChanged = false, privOpened = false;
 
 function render() {
   $("cats").replaceChildren(...[...new Set(works.map(w => w.room))].sort().map(n => new Option(n)));
@@ -144,20 +142,9 @@ $("recBtn").onclick = async () => {
   } catch (e) { $("msg").textContent = "No microphone. Choose an audio file instead."; }
 };
 
-/* ---------- 3D preview and notes pinned on the art ---------- */
-function drawPins() {
-  const mv = $("preview");
-  mv.querySelectorAll(".pin").forEach(p => p.remove());
-  pins.forEach((p, i) => {
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "pin"; b.slot = "hotspot-" + i; b.textContent = p.label;
-    b.dataset.position = p.pos; b.dataset.normal = p.normal;
-    b.onclick = e => { e.stopPropagation(); pins.splice(i, 1); drawPins(); };
-    mv.append(b);
-  });
-}
+/* ---------- 3D preview ---------- */
 function resetPreview() {
-  pins = []; drawPins(); $("pinBox").hidden = true; $("preview").removeAttribute("src");
+  $("pinBox").hidden = true; $("preview").removeAttribute("src");
   if (modelURL) { URL.revokeObjectURL(modelURL); modelURL = null; }
 }
 $("fModel").onchange = () => {
@@ -167,17 +154,6 @@ $("fModel").onchange = () => {
   modelURL = URL.createObjectURL(file); $("preview").src = modelURL; $("pinBox").hidden = false;
   $("msg").textContent = file.size > 10e6 ? "That 3D file is big, so it will load slowly on phones." : "";
 };
-let downAt = null;
-$("preview").addEventListener("pointerdown", e => downAt = [e.clientX, e.clientY]);
-$("preview").addEventListener("click", e => {
-  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;   // that was a drag
-  const label = $("fPin").value.trim(), hit = $("preview").positionAndNormalFromPoint(e.clientX, e.clientY);
-  if (!label) { $("msg").textContent = "Type the note first, then tap the art."; return; }
-  if (!hit) return;
-  pins.push({ pos: hit.position.toString(), normal: hit.normal.toString(), label });
-  $("fPin").value = ""; $("msg").textContent = ""; drawPins();
-});
-
 async function cardPicture() {          // photo of the 3D art, on the same dark backdrop as the gallery
   const mv = $("preview");
   mv.scrollIntoView({ block: "center" });
@@ -209,7 +185,7 @@ $("form").onsubmit = async e => {
     const w = { id, title: $("fTitle").value.trim(), by: $("fBy").value.trim(), room: $("fRoom").value.trim(),
       statement: $("fStatement").value.trim(), alt: $("fAlt").value.trim(),
       image: id + ".jpg", audio: audio ? id + "." + audioExt(audio) : "", model: model ? id + ".glb" : "",
-      notes: $("fNotes").value.trim(), made: $("fMade").value.trim(), pins };
+      notes: $("fNotes").value.trim(), made: $("fMade").value.trim() };
     if (stepPictures.length) {
       priv[id] = await Promise.all(stepPictures.map(async (blob, i) => ({ image: await toDataURL(blob), caption: captions[i] || "" })));
       privChanged = true;

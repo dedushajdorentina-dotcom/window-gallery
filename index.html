@@ -56,10 +56,6 @@
   .tools svg { width:100%; height:100%; fill:none; stroke:#fff; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; display:block; }
   #arBtn { position:absolute; bottom:14px; left:50%; transform:translateX(-50%); white-space:nowrap; border-radius:999px; }
   #hearBtn { position:absolute; bottom:90px; left:50%; transform:translateX(-50%); white-space:nowrap; border-radius:999px; pointer-events:auto; }
-  .pin { width:18px; height:18px; padding:0; border-radius:50%; border:3px solid #fff; background:var(--blue); box-shadow:0 0 6px #000a; }
-  .pin span { position:absolute; left:50%; bottom:22px; transform:translateX(-50%); white-space:nowrap; background:#0a0e12d9; color:#fff; font-size:13px; padding:2px 8px; border-bottom:2px solid #3aa0e0; }
-  .pin:not([data-visible]) { opacity:.2; }
-  .nonotes .pin { display:none; }
   .details { border-left:1px solid #d5dce2; padding-left:24px; }
   @media (max-width:800px) { .details { border-left:0; padding-left:0; } }
   .details h2 { font-size:1.4rem; margin-bottom:6px; }
@@ -112,7 +108,6 @@
           </model-viewer>
           <img id="flat" alt="" hidden>
           <div class="tools">
-            <button type="button" id="notesBtn" aria-pressed="true" aria-label="Show or hide notes on the art" title="Notes"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg></button>
             <button type="button" id="resetBtn" aria-label="Reset the view" title="Reset view"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4"/></svg></button>
             <button type="button" id="fullBtn" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
           </div>
@@ -284,15 +279,6 @@ async function showWork(w) {
   mv.setAttribute("camera-orbit", orbit);
   mv.setAttribute("min-camera-orbit", "auto 0deg auto"); mv.setAttribute("max-camera-orbit", "auto 180deg auto");
 
-  // numbered notes pinned on the art
-  mv.querySelectorAll(".pin").forEach(p => p.remove());
-  (w.pins || []).forEach((p, i) => {
-    const b = el("button", { type: "button", className: "pin", slot: "hotspot-" + i }, el("span", { textContent: p.label }));
-    b.dataset.position = p.pos; b.dataset.normal = p.normal; b.dataset.visibilityAttribute = "visible";
-    mv.append(b);
-  });
-  $("notesBtn").hidden = !(w.pins || []).length;
-
   if (glbURL) { URL.revokeObjectURL(glbURL); glbURL = null; }
   try {
     if (w.model) { mv.src = w.model; return; }
@@ -316,7 +302,6 @@ const speak = () => { speechSynthesis.cancel(); speechSynthesis.speak(new Speech
 $("readBtn").onclick = speak;
 $("hearBtn").onclick = () => { if (current.audio) { $("vAudio").currentTime = 0; $("vAudio").play(); } else speak(); };
 $("mv").addEventListener("ar-status", e => $("hearBtn").hidden = e.detail.status !== "session-started" && e.detail.status !== "object-placed");
-$("notesBtn").onclick = () => { const off = $("mv").classList.toggle("nonotes"); $("notesBtn").setAttribute("aria-pressed", !off); };
 $("resetBtn").onclick = () => { const mv = $("mv"); mv.cameraOrbit = orbit; mv.cameraTarget = "auto auto auto"; mv.fieldOfView = "auto"; mv.jumpCameraToGoal?.(); };
 $("fullBtn").onclick = () => document.fullscreenElement ? document.exitFullscreen() : $("stage").requestFullscreen();
 $("fullBtn").hidden = !document.fullscreenEnabled;
